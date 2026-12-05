@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ApplicationPackage SchemaVersion="1.0"
+                    AutodeskProduct="AutoCAD"
+                    Name="Mannsinh Arch CAD"
+                    Description="Architectural &amp; Structural 2D Parametric Suite"
+                    AppVersion="1.0.0"
+                    ProductType="Application"
+                    Author="Mannsinh"
+                    ProductCode="{B8E4A210-6F3D-4C9A-9D12-8A4B7C5E1001}">
+  <CompanyDetails Name="Mannsinh" />
+  <RuntimeRequirements OS="Win64" Platform="AutoCAD*" SeriesMin="R24.0" SeriesMax="R25.1" />
+  <Components Description="Main Architectural Plugin">
+    <RuntimeRequirements OS="Win64" Platform="AutoCAD*" SeriesMin="R24.0" SeriesMax="R25.1" />
+    <ComponentEntry AppName="MannsinhArch"
+                    Version="1.0.0"
+                    ModuleName="./Contents/MannsinhArch.dll"
+                    AppDescription="ARC CAD Ribbon and Tools"
+                    LoadOnAutoCADStartup="True" />
+  </Components>
+</ApplicationPackage>
