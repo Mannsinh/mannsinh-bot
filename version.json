@@ -1,5 +1,5 @@
 {
-  "version": "1.0.6",
+  "version": "1.0.7",
   "downloadUrl": "https://github.com/Mannsinh/mannsinh-bot/raw/main/updates/Mannsinh_Update.zip",
   "changelog": "- Added Axon Cad architectural drafting tools (Beam, Wall, Column, Grid)\n- Added AxonSurvey (HD Satellite Mapping & Vector Digitizer)\n- Updated Mannsinh CAD Suite core & auto-installer"
 }
