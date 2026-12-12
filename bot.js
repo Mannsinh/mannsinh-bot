@@ -4,9 +4,9 @@ const http = require('http');
 // ==========================================
 // 1. CONFIGURATION
 // ==========================================
-const BOT_TOKEN = '8885385318:AAF1PqJygt9mC5ZA6imJl0Q-6jvkCjAvfw0';
-const ADMIN_CHAT_ID = '6271974217';
-const SECRET_SALT = 'Mannsinh_CAD_Suite_2026_SecureKey_#9982!';
+const BOT_TOKEN = process.env.BOT_TOKEN || '8885385318:AAF1PqJygt9mC5ZA6imJl0Q-6jvkCjAvfw0';
+const ADMIN_CHAT_ID = process.env.ADMIN_CHAT_ID || '6271974217';
+const SECRET_SALT = process.env.SECRET_SALT || 'Mannsinh_CAD_Suite_2026_SecureKey_#9982!';
 
 const TELEGRAM_API = `https://api.telegram.org/bot${BOT_TOKEN}`;
 
@@ -21,10 +21,10 @@ http.createServer((req, res) => {
   console.log(`Web health check server active on port ${PORT}`);
 });
 
-// Helper to escape HTML special characters in customer names
+// Helper to escape HTML special characters safely
 function escapeHtml(str) {
   if (!str) return '';
-  return str
+  return String(str)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
@@ -50,15 +50,54 @@ async function callApi(method, payload) {
   }
 }
 
-// Generate the 3-part LF-PERM-XXXXXXXX key that your C# AutoCAD plugin accepts
+// Generates 3-part Lifetime key: LF-PERM-XXXXXXXX
 function generateLifetimeKey(machineId) {
   const cleanMid = machineId.trim().toUpperCase();
   const tier = 'LF';
   const expiryTag = 'PERM';
+
   const payload = `${cleanMid}_${tier}_${expiryTag}_${SECRET_SALT}`;
   const hashBuffer = crypto.createHash('sha256').update(payload, 'utf8').digest();
   const signature = hashBuffer.subarray(0, 8).toString('hex').toUpperCase();
+
   return `${tier}-${expiryTag}-${signature}`;
+}
+
+// Text-Only Welcome Message
+async function sendWelcomeText(chatId, firstName, passedMid = null) {
+  const safeName = escapeHtml(firstName || 'there');
+
+  const welcomeText =
+    `👋 <b>Welcome to Mannsinh CAD Suite (Axon Cad), ${safeName}!</b>\n\n` +
+    `Speed up your AutoCAD drafting workflow with one-click structural &amp; architectural tools:\n` +
+    `• <b>Wall, Column &amp; Beam Tools</b> — Auto-hatch, centerlines &amp; blocks\n` +
+    `• <b>Smart Grid &amp; Auto-Level</b> — Instant grids, dimensions &amp; elevations\n` +
+    `• <b>Survey &amp; Map Toolkit</b> — Satellite imagery &amp; coordinate utilities\n\n` +
+    (passedMid
+      ? `💻 <b>Detected Machine ID:</b> <code>${escapeHtml(passedMid)}</code>\n` +
+        `📦 <b>Plan:</b> Lifetime Access ($3.00)\n\n` +
+        `👉 Send a screenshot or photo of your <b>$3 ABA / Bakong payment slip</b> below to receive your activation key.`
+      : `💳 <b>Price:</b> $3.00 (Lifetime License)\n\n` +
+        `<b>To activate your license:</b>\n` +
+        `1️⃣ Send your <b>Machine Hardware ID</b> (from AutoCAD dialog).\n` +
+        `2️⃣ Send your <b>$3 ABA / Bakong payment slip</b> screenshot.`);
+
+  await callApi('sendMessage', {
+    chat_id: chatId,
+    text: welcomeText,
+    parse_mode: 'HTML',
+    reply_markup: {
+      inline_keyboard: [
+        [
+          { text: '📐 About Plugins', callback_data: 'ABOUT_PLUGINS' },
+          { text: '💳 Price & How to Pay', callback_data: 'HOW_TO_PAY' }
+        ],
+        [
+          { text: '💬 Support (@MANNSINH)', url: 'https://t.me/MANNSINH' }
+        ]
+      ]
+    }
+  });
 }
 
 const userSessions = new Map();
@@ -69,15 +108,68 @@ let lastUpdateId = 0;
 // 3. UPDATE HANDLER
 // ==========================================
 async function handleUpdate(update) {
-  // A. Admin Button Actions (Approve / Reject)
+  // A. Inline Button Actions
   if (update.callback_query) {
     const query = update.callback_query;
+    const chatId = query.message.chat.id;
+    const data = query.data;
+
+    // --- Public Customer Buttons ---
+    if (data === 'ABOUT_PLUGINS') {
+      await callApi('answerCallbackQuery', { callback_query_id: query.id });
+      await callApi('sendMessage', {
+        chat_id: chatId,
+        text:
+          `📐 <b>About Mannsinh CAD Suite (Axon Cad)</b>\n\n` +
+          `Built for architects and engineers to cut repetitive AutoCAD drafting time:\n\n` +
+          `1️⃣ <b>Wall, Column &amp; Beam Tools:</b> Instant plaster offsets, hatches, and dashed centerlines.\n` +
+          `2️⃣ <b>Grid &amp; Auto-Level Tools:</b> Automated structural grids and storey levels.\n` +
+          `3️⃣ <b>Easy Setup:</b> Single-click Windows installer for AutoCAD 2024+.`,
+        parse_mode: 'HTML',
+        reply_markup: {
+          inline_keyboard: [
+            [{ text: '⬅️ Back to Welcome', callback_data: 'BACK_WELCOME' }]
+          ]
+        }
+      });
+      return;
+    }
+
+    if (data === 'HOW_TO_PAY') {
+      await callApi('answerCallbackQuery', { callback_query_id: query.id });
+      const savedMid = userSessions.get(chatId);
+      const midLine = savedMid
+        ? `💻 <b>Saved Machine ID:</b> <code>${escapeHtml(savedMid)}</code>\n\n`
+        : `⚠️ Please send your <b>Machine Hardware ID</b> text in this chat first.\n\n`;
+
+      await callApi('sendMessage', {
+        chat_id: chatId,
+        text:
+          `💳 <b>Lifetime License — $3.00</b>\n\n` +
+          `${midLine}` +
+          `📸 After paying $3 via ABA / Bakong, send your <b>payment slip photo</b> directly in this chat to receive your permanent activation key.`,
+        parse_mode: 'HTML',
+        reply_markup: {
+          inline_keyboard: [
+            [{ text: '⬅️ Back to Welcome', callback_data: 'BACK_WELCOME' }]
+          ]
+        }
+      });
+      return;
+    }
+
+    if (data === 'BACK_WELCOME') {
+      await callApi('answerCallbackQuery', { callback_query_id: query.id });
+      const savedMid = userSessions.get(chatId) || null;
+      await sendWelcomeText(chatId, query.from.first_name, savedMid);
+      return;
+    }
+
+    // --- Admin-Only Approval / Rejection Buttons ---
     if (query.from.id.toString() !== ADMIN_CHAT_ID.toString()) {
       await callApi('answerCallbackQuery', { callback_query_id: query.id, text: 'Unauthorized!' });
       return;
     }
-
-    const data = query.data;
 
     if (data.startsWith('approve_')) {
       const reqId = data.replace('approve_', '');
@@ -102,8 +194,8 @@ async function handleUpdate(update) {
       });
 
       // Update admin message
-      const finalCaption = `✅ <b>Approved & Key Delivered</b>\n\n` +
-                           `📦 Plan: Lifetime Access\n` +
+      const finalCaption = `✅ <b>Approved &amp; Key Delivered</b>\n\n` +
+                           `📦 Plan: <b>Lifetime Access</b>\n` +
                            `💻 Machine ID: <code>${escapeHtml(req.mid)}</code>\n` +
                            `🔑 Generated Key: <code>${key}</code>`;
 
@@ -123,7 +215,7 @@ async function handleUpdate(update) {
         });
       }
 
-      await callApi('answerCallbackQuery', { callback_query_id: query.id, text: 'Key sent to customer!' });
+      await callApi('answerCallbackQuery', { callback_query_id: query.id, text: 'Lifetime key sent!' });
       pendingRequests.delete(reqId);
 
     } else if (data.startsWith('reject_')) {
@@ -133,7 +225,7 @@ async function handleUpdate(update) {
       if (req) {
         await callApi('sendMessage', {
           chat_id: req.clientChatId,
-          text: `❌ Your payment receipt could not be verified. Please check the amount or contact support.`
+          text: `❌ Your payment receipt could not be verified. Please check the amount or contact @MANNSINH for support.`
         });
       }
 
@@ -166,7 +258,7 @@ async function handleUpdate(update) {
     const chatId = msg.chat.id;
     const text = msg.text ? msg.text.trim() : '';
 
-    // 1. /start command
+    // 1. /start command (supports ?start=MID or ?start=MID_LF)
     if (text.startsWith('/start')) {
       const parts = text.split(' ');
       const rawParam = parts.length > 1 ? parts[1].trim().toUpperCase() : null;
@@ -178,22 +270,9 @@ async function handleUpdate(update) {
 
       if (passedMid && passedMid.length >= 8) {
         userSessions.set(chatId, passedMid);
-        await callApi('sendMessage', {
-          chat_id: chatId,
-          text: `👋 <b>Welcome to Mannsinh CAD Suite Activation!</b>\n\n` +
-                `💻 <b>Detected Machine ID:</b> <code>${escapeHtml(passedMid)}</code>\n\n` +
-                `Please send a screenshot or photo of your <b>$3 ABA / Bakong payment slip</b> below.`,
-          parse_mode: 'HTML'
-        });
+        await sendWelcomeText(chatId, msg.from.first_name, passedMid);
       } else {
-        await callApi('sendMessage', {
-          chat_id: chatId,
-          text: `👋 <b>Welcome to Mannsinh CAD Suite Activation!</b>\n\n` +
-                `To receive your lifetime activation key:\n` +
-                `1️⃣ Send your <b>Machine Hardware ID</b> (from AutoCAD dialog).\n` +
-                `2️⃣ Send your <b>$3 ABA / Bakong payment slip</b> photo.`,
-          parse_mode: 'HTML'
-        });
+        await sendWelcomeText(chatId, msg.from.first_name, null);
       }
       return;
     }
@@ -210,12 +289,19 @@ async function handleUpdate(update) {
       const reqId = `REQ_${Date.now()}`;
       pendingRequests.set(reqId, { clientChatId: chatId, mid: mid });
 
-      const clientName = msg.from.username 
-        ? `@${msg.from.username}` 
+      const clientName = msg.from.username
+        ? `@${msg.from.username}`
         : [msg.from.first_name, msg.from.last_name].filter(Boolean).join(' ') || 'Customer';
 
       const sendMethod = isPhoto ? 'sendPhoto' : 'sendDocument';
       const payloadKey = isPhoto ? 'photo' : 'document';
+
+      const adminButtons = [
+        [
+          { text: '✅ Approve Lifetime ($3)', callback_data: `approve_${reqId}` },
+          { text: '❌ Reject', callback_data: `reject_${reqId}` }
+        ]
+      ];
 
       // Send slip with Approve/Reject buttons to admin
       const sendResult = await callApi(sendMethod, {
@@ -226,17 +312,10 @@ async function handleUpdate(update) {
                  `💻 <b>Machine ID:</b> <code>${escapeHtml(mid)}</code>\n` +
                  `🏷 <b>Plan:</b> Lifetime ($3.00)`,
         parse_mode: 'HTML',
-        reply_markup: {
-          inline_keyboard: [
-            [
-              { text: '✅ Approve & Issue Key', callback_data: `approve_${reqId}` },
-              { text: '❌ Reject', callback_data: `reject_${reqId}` }
-            ]
-          ]
-        }
+        reply_markup: { inline_keyboard: adminButtons }
       });
 
-      // If photo forwarding failed for any reason, send fallback text message to admin
+      // Fallback text message to admin if photo forwarding failed
       if (!sendResult || !sendResult.ok) {
         await callApi('sendMessage', {
           chat_id: ADMIN_CHAT_ID,
@@ -245,14 +324,7 @@ async function handleUpdate(update) {
                 `💻 <b>Machine ID:</b> <code>${escapeHtml(mid)}</code>\n` +
                 `<i>Note: Client sent slip, but photo preview failed. Check direct chat.</i>`,
           parse_mode: 'HTML',
-          reply_markup: {
-            inline_keyboard: [
-              [
-                { text: '✅ Approve & Issue Key', callback_data: `approve_${reqId}` },
-                { text: '❌ Reject', callback_data: `reject_${reqId}` }
-              ]
-            ]
-          }
+          reply_markup: { inline_keyboard: adminButtons }
         });
       }
 
